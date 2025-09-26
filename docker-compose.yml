@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:6.0
+    container_name: task-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: scalable-api
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - task-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: task-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - task-network
+
+  # Backend API
+  api:
+    build: .
+    container_name: task-api
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://admin:password123@mongodb:27017/scalable-api?authSource=admin
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: your-super-secret-jwt-key-change-this-in-production
+      JWT_EXPIRES_IN: 7d
+      JWT_REFRESH_SECRET: your-refresh-token-secret
+      JWT_REFRESH_EXPIRES_IN: 30d
+      PORT: 5000
+      CORS_ORIGIN: http://localhost:3000
+      DEFAULT_ADMIN_EMAIL: admin@example.com
+      DEFAULT_ADMIN_PASSWORD: Admin123!
+    depends_on:
+      - mongodb
+      - redis
+    networks:
+      - task-network
+    volumes:
+      - ./logs:/app/logs
+
+  # Frontend (Optional - for full-stack deployment)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: task-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    networks:
+      - task-network
+
+volumes:
+  mongodb_data:
+  redis_data:
+
+networks:
+  task-network:
+    driver: bridge
